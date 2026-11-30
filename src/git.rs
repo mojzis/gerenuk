@@ -27,6 +27,9 @@ pub const DEFAULT_BASES: &[&str] = &["origin/main", "main", "master"];
 /// The ref the last-commit scope diffs against.
 pub const LAST_COMMIT_BASE: &str = "HEAD~1";
 
+/// The ref the last-commit scope diffs against while a merge is in progress.
+pub const MERGE_BASE_REF: &str = "MERGE_HEAD";
+
 /// The base a run was diffed against.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Base {
@@ -203,7 +206,16 @@ impl Git {
     /// too — in a pre-commit hook that is the commit being made. A root commit
     /// has no parent, and then the [`DEFAULT_BASES`] chain answers instead,
     /// which is what gerenuk did before this scope existed.
+    ///
+    /// While a merge is in progress the commit being made is the merge, and
+    /// `HEAD~1` would also count everything the incoming side brings. That
+    /// side was checked where it was made, so the diff starts at `MERGE_HEAD`
+    /// itself — not a merge base — and holds this side's work plus any
+    /// conflict resolution (ADR 0027).
     pub fn resolve_last_commit(&self) -> Result<Base> {
+        if let Some(incoming) = self.commit_sha(MERGE_BASE_REF)? {
+            return Ok(Base { name: MERGE_BASE_REF.to_string(), merge_base: incoming });
+        }
         match self.commit_sha(LAST_COMMIT_BASE)? {
             Some(parent) => Ok(Base { name: LAST_COMMIT_BASE.to_string(), merge_base: parent }),
             None => self.resolve_base(None).map_err(|_| {

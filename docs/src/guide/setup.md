@@ -26,7 +26,7 @@ extend_check = [
 `pass_files = false` because gerenuk takes no file list: it diffs the working
 tree, not the index, so unstaged edits and untracked files count in a hook.
 The diff starts at `HEAD~1`, so a hook checks the last commit and the one
-being made. `scope = "branch"` under `[tool.gerenuk]` widens it to the whole
+being made; on a merge it starts at `MERGE_HEAD`, the incoming side. `scope = "branch"` under `[tool.gerenuk]` widens it to the whole
 branch, from `origin/main` (then `main`, then `master`). `--base <REF>`
 overrides both. Everything after `--` goes to pytest verbatim.
 

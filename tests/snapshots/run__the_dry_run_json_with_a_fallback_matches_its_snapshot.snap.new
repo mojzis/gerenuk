@@ -1,0 +1,48 @@
+---
+source: tests/run.rs
+assertion_line: 959
+expression: pinned_dry_run(&fixture)
+---
+{
+  "argv": [
+    "/private<repo>/scripts/pick.sh",
+    "--from-gerenuk"
+  ],
+  "decision": "run_all",
+  "dropped": [],
+  "expanded": [],
+  "fallback": {
+    "argv": [
+      "/private<repo>/scripts/pick.sh",
+      "--from-gerenuk"
+    ],
+    "payload": {
+      "gerenuk_fallback_payload_version": 1,
+      "reason": "non_python_changes",
+      "report": {
+        "base": "main",
+        "changed_symbols": [],
+        "errors": [],
+        "ignored_paths": [],
+        "ignored_symbols": [],
+        "inert_changes": [],
+        "merge_base": "<sha>",
+        "module_level_changes": [],
+        "non_python_changes": [
+          "requirements.txt"
+        ],
+        "test_files_changed": []
+      }
+    },
+    "reason": "non_python_changes",
+    "source": "config"
+  },
+  "git_env": {
+    "policy": "inherit",
+    "removed": []
+  },
+  "node_ids": [],
+  "pytest_error": null,
+  "reason": "non_python_changes",
+  "verdict": "run_all"
+}
