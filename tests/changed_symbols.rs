@@ -675,6 +675,64 @@ fn an_explicit_base_beats_the_scope_key() {
     assert_eq!(report["base"], "main", "--base names the ref outright");
 }
 
+/// `feature` changed one method; `main` moved on with another method and a
+/// non-Python file. `feature` is now merging `main` and the merge is not
+/// committed yet — what a pre-commit hook sees when it runs on the merge.
+fn merging_main_into_a_branch() -> TestRepo {
+    let repo = src_layout_repo();
+    repo.git(&["checkout", "-b", "feature"]);
+    repo.write("src/mypkg/service.py", &SERVICE.replace("return []", "return [1]"));
+    repo.commit("feature work");
+    repo.git(&["checkout", "main"]);
+    repo.write("src/mypkg/service.py", &SERVICE.replace("return LIMIT", "return LIMIT * 2"));
+    repo.write("deploy/values.yaml", "replicas: 2\n");
+    repo.commit("main moved on");
+    repo.git(&["checkout", "feature"]);
+    repo.git(&["merge", "--no-commit", "--no-ff", "main"]);
+    repo
+}
+
+#[test]
+fn a_merge_in_progress_is_diffed_from_the_incoming_side() {
+    let repo = merging_main_into_a_branch();
+    let report = repo.changed_symbols(&[]);
+
+    assert_eq!(report["base"], "MERGE_HEAD", "the side being merged in, not HEAD~1");
+    assert_eq!(
+        pairs(&report, "changed_symbols"),
+        vec![("mypkg.service:Shelter.seniors".to_string(), "modified".to_string())],
+        "only what the merge adds on top of the incoming side: {report}"
+    );
+    assert!(
+        strings(&report, "non_python_changes").is_empty(),
+        "the incoming side's own files are not this merge's changes: {report}"
+    );
+}
+
+#[test]
+fn a_conflict_resolution_is_part_of_the_merge_diff() {
+    let repo = merging_main_into_a_branch();
+    repo.write(
+        "src/mypkg/service.py",
+        &SERVICE.replace("return []", "return [1]").replace("return LIMIT", "return LIMIT * 3"),
+    );
+    let report = repo.changed_symbols(&[]);
+
+    assert!(
+        pairs(&report, "changed_symbols")
+            .contains(&("mypkg.service:Shelter.summary".to_string(), "modified".to_string())),
+        "an edit made while merging differs from the incoming side: {report}"
+    );
+}
+
+#[test]
+fn scope_branch_ignores_a_merge_in_progress() {
+    let repo = merging_main_into_a_branch();
+    let report = repo.changed_symbols(&["--scope", "branch"]);
+
+    assert_eq!(report["base"], "main", "the branch scope keeps its chain");
+}
+
 #[test]
 fn an_unborn_head_has_nothing_to_diff_against() {
     let repo = TestRepo::new();

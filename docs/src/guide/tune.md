@@ -3,10 +3,10 @@
 Reference for the knobs. Tune for speed once a `run_all` reason repeats.
 
 **Where the diff comes from.** The working tree - staged, unstaged and
-untracked - is diffed from `HEAD~1`: the last commit plus what is not
-committed yet. `scope` set to `"branch"` (or `--scope branch`) diffs the whole
-branch from its merge-base with `origin/main`, then `main`, then `master`.
-`--base <REF>` beats both. `--workspace <PATH>` names the project root.
+untracked - is diffed from `HEAD~1` (`MERGE_HEAD` while merging): the last
+commit plus what is not committed yet. `scope` set to `"branch"` (or `--scope`)
+diffs the whole branch from its merge-base with `origin/main`, then `main`,
+then `master`. `--base <REF>` beats both. `--workspace <PATH>` names the root.
 
 **Budgets.** The walk says `run_all` at the first limit it hits. A flag
 beats `[tool.gerenuk]` in `pyproject.toml`, which beats the default.
