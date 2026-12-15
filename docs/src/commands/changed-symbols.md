@@ -101,13 +101,17 @@ With no `--base`, where the diff starts depends on the scope:
 |---|---|---|
 | `last-commit` (default) | `HEAD~1` | the last commit plus anything not committed yet — in a pre-commit hook, the commit being made |
 | `last-commit`, merge in progress | `MERGE_HEAD` | what the merge adds to the incoming side: this side's work and any conflict resolution |
+| `last-commit`, `HEAD` is a merge commit with tracked changes on top | `HEAD` | the change being committed after a merge, without what the merge brought in |
 | `branch` | `merge-base(HEAD, base)`, `base` the first of `origin/main`, `main`, `master` that exists | every commit on the branch |
 
 Set it with `scope = "branch"` under `[tool.gerenuk]`, or per run with
 `--scope branch`; the flag beats the key. A root commit has no `HEAD~1`, so
 `last-commit` falls back to the `branch` chain there. While a merge is in
 progress, `last-commit` diffs from `MERGE_HEAD` itself rather than a merge
-base: the incoming side was checked where it was made.
+base: the incoming side was checked where it was made. Once the merge is
+committed, `HEAD~1` is your side from before it, so a commit made on top of the
+merge is diffed from `HEAD` instead. A merge commit with a clean tree (pre-push,
+CI) is still diffed from `HEAD~1`, because a diff from `HEAD` would be empty.
 
 A `--base` you pass explicitly beats both and is used as given; if it does not
 resolve, the run fails with exit code `2` rather than falling back.

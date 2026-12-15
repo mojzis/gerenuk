@@ -60,7 +60,8 @@ environment for the worktree instead, once.
 | `replay <COMMIT> --base main` | `merge-base(COMMIT, main)` → `COMMIT` | what a hook under `scope = "branch"`, on a branch forked from `main`, saw when it made `COMMIT` |
 
 By default the hook diffs the working tree from `HEAD~1`, so each commit is
-judged on itself (and the one before it). Under `scope = "branch"` it diffs
+judged on itself (and the one before it; a commit made on top of a merge, on
+itself alone). Under `scope = "branch"` it diffs
 from the merge base with `origin/main` (see
 [`changed-symbols`](changed-symbols.md)), so a commit late in a branch was
 judged on the whole branch so far; `--base` reproduces that. The default looks

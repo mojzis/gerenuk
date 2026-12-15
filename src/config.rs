@@ -94,6 +94,8 @@ pub struct Config {
     ///
     /// `last-commit` (the default) diffs from `HEAD~1`: the last commit plus
     /// anything not committed yet, which is what a commit hook needs to check.
+    /// A merge in progress starts at `MERGE_HEAD`, and a commit made on top of
+    /// a merge commit at `HEAD`.
     /// `branch` diffs from the merge base with `origin/main` (then `main`,
     /// then `master`): every commit on the branch. `--scope` beats it, and
     /// `--base` beats both.

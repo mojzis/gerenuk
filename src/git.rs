@@ -30,6 +30,10 @@ pub const LAST_COMMIT_BASE: &str = "HEAD~1";
 /// The ref the last-commit scope diffs against while a merge is in progress.
 pub const MERGE_BASE_REF: &str = "MERGE_HEAD";
 
+/// The ref the last-commit scope diffs against for a commit made on top of a
+/// merge commit.
+pub const MERGE_COMMIT_BASE: &str = "HEAD";
+
 /// The base a run was diffed against.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Base {
@@ -212,9 +216,17 @@ impl Git {
     /// side was checked where it was made, so the diff starts at `MERGE_HEAD`
     /// itself — not a merge base — and holds this side's work plus any
     /// conflict resolution (ADR 0027).
+    ///
+    /// Once the merge is committed, `HEAD~1` is this side from before it, so
+    /// the next commit's diff would hold the incoming side again. The merge
+    /// was checked by its own hook, so a commit made on top of it is diffed
+    /// from `HEAD` (ADR 0028).
     pub fn resolve_last_commit(&self) -> Result<Base> {
         if let Some(incoming) = self.commit_sha(MERGE_BASE_REF)? {
             return Ok(Base { name: MERGE_BASE_REF.to_string(), merge_base: incoming });
+        }
+        if let Some(merge) = self.merge_being_built_on()? {
+            return Ok(Base { name: MERGE_COMMIT_BASE.to_string(), merge_base: merge });
         }
         match self.commit_sha(LAST_COMMIT_BASE)? {
             Some(parent) => Ok(Base { name: LAST_COMMIT_BASE.to_string(), merge_base: parent }),
@@ -227,6 +239,19 @@ impl Git {
                 )
             }),
         }
+    }
+
+    /// `HEAD`'s sha when it is a merge commit with tracked changes on top of
+    /// it: a commit being made after a merge.
+    ///
+    /// A clean tree answers `None` — from `HEAD` its diff would be empty, and
+    /// an empty diff selects nothing. Untracked files do not count either: a
+    /// stray artifact in a CI checkout is not a commit being made.
+    fn merge_being_built_on(&self) -> Result<Option<String>> {
+        if self.commit_sha("HEAD^2")?.is_none() || self.differs_from("HEAD")?.is_empty() {
+            return Ok(None);
+        }
+        self.commit_sha("HEAD")
     }
 
     /// Whether `HEAD` names a branch that has no commit yet.
@@ -283,7 +308,7 @@ impl Git {
     pub fn differs_from(&self, commit: &str) -> Result<Vec<PathBuf>> {
         self.paths(
             ["diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv", commit, "--"],
-            "could not compare the working tree with the replayed commit",
+            "could not compare the working tree with a commit",
         )
     }
 
@@ -529,6 +554,78 @@ mod tests {
         let base = repo.gerenuk_git().resolve_last_commit().expect("HEAD has a parent");
         assert_eq!(base.name, "HEAD~1", "the report names the ref it diffed against");
         assert_eq!(base.merge_base, parent.trim(), "the diff starts at HEAD's first parent");
+    }
+
+    /// `feature` merged `main` and committed the merge: `HEAD` has two parents.
+    fn merged_main_into_a_branch() -> TestRepo {
+        let repo = TestRepo::new();
+        repo.write("a.py", "x = 1\n");
+        repo.commit("base");
+        repo.git(&["checkout", "-b", "feature"]);
+        repo.write("a.py", "x = 2\n");
+        repo.commit("feature work");
+        repo.git(&["checkout", "main"]);
+        repo.write("b.py", "y = 1\n");
+        repo.commit("main moves on");
+        repo.git(&["checkout", "feature"]);
+        repo.git(&["merge", "--no-ff", "-m", "merge main", "main"]);
+        repo
+    }
+
+    #[test]
+    fn a_commit_on_top_of_a_merge_is_diffed_from_the_merge() {
+        // HEAD~1 is the branch before the merge, so the diff from it holds
+        // everything the merge brought in as well as the edit being committed.
+        let repo = merged_main_into_a_branch();
+        let merge = repo.git(&["rev-parse", "HEAD"]);
+        repo.write("a.py", "x = 3\n");
+
+        let base = repo.gerenuk_git().resolve_last_commit().expect("HEAD exists");
+        assert_eq!(base.name, "HEAD", "the report names the ref it diffed against");
+        assert_eq!(base.merge_base, merge.trim(), "the diff starts at the merge commit");
+    }
+
+    #[test]
+    fn a_staged_change_on_top_of_a_merge_is_diffed_from_the_merge() {
+        let repo = merged_main_into_a_branch();
+        repo.write("c.py", "z = 1\n");
+        repo.git(&["add", "c.py"]);
+
+        let base = repo.gerenuk_git().resolve_last_commit().expect("HEAD exists");
+        assert_eq!(base.name, "HEAD", "a new file in the index is a commit being made");
+    }
+
+    #[test]
+    fn a_clean_merge_commit_is_diffed_from_its_first_parent() {
+        // Pre-push, CI, by hand: from HEAD the diff would be empty, and an
+        // empty diff selects nothing and exits 0.
+        let repo = merged_main_into_a_branch();
+
+        let base = repo.gerenuk_git().resolve_last_commit().expect("HEAD has a parent");
+        assert_eq!(base.name, "HEAD~1", "a clean tree is never diffed from HEAD");
+    }
+
+    #[test]
+    fn an_untracked_file_alone_does_not_move_the_base_to_the_merge() {
+        // A stray artifact in a CI checkout must not hide the merge's content.
+        let repo = merged_main_into_a_branch();
+        repo.write("scratch.py", "z = 1\n");
+
+        let base = repo.gerenuk_git().resolve_last_commit().expect("HEAD has a parent");
+        assert_eq!(base.name, "HEAD~1", "only a tracked change says a commit is being made");
+    }
+
+    #[test]
+    fn a_merge_in_progress_on_top_of_a_merge_starts_at_the_incoming_side() {
+        let repo = merged_main_into_a_branch();
+        repo.git(&["checkout", "main"]);
+        repo.write("d.py", "w = 1\n");
+        repo.commit("main moves on again");
+        repo.git(&["checkout", "feature"]);
+        repo.git(&["merge", "--no-commit", "--no-ff", "main"]);
+
+        let base = repo.gerenuk_git().resolve_last_commit().expect("MERGE_HEAD exists");
+        assert_eq!(base.name, "MERGE_HEAD", "the merge being made wins over the one made");
     }
 
     #[test]

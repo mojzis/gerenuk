@@ -733,6 +733,57 @@ fn scope_branch_ignores_a_merge_in_progress() {
     assert_eq!(report["base"], "main", "the branch scope keeps its chain");
 }
 
+/// [`merging_main_into_a_branch`], with the merge committed: `HEAD` is the
+/// merge commit and `HEAD~1` is `feature` from before it.
+fn merged_main_into_a_branch() -> TestRepo {
+    let repo = merging_main_into_a_branch();
+    repo.commit("merge main");
+    repo
+}
+
+#[test]
+fn the_commit_after_a_merge_is_diffed_from_the_merge() {
+    let repo = merged_main_into_a_branch();
+    repo.write(
+        "src/mypkg/service.py",
+        &SERVICE.replace("return []", "return [2]").replace("return LIMIT", "return LIMIT * 2"),
+    );
+    let report = repo.changed_symbols(&[]);
+
+    assert_eq!(report["base"], "HEAD", "the merge commit, not the branch before it");
+    assert_eq!(
+        pairs(&report, "changed_symbols"),
+        vec![("mypkg.service:Shelter.seniors".to_string(), "modified".to_string())],
+        "only the change being committed: {report}"
+    );
+    assert!(
+        strings(&report, "non_python_changes").is_empty(),
+        "what the merge brought in is not this commit's change: {report}"
+    );
+}
+
+#[test]
+fn a_clean_merge_commit_still_shows_the_incoming_side() {
+    let repo = merged_main_into_a_branch();
+    let report = repo.changed_symbols(&[]);
+
+    assert_eq!(report["base"], "HEAD~1", "an empty diff from HEAD would select nothing");
+    assert_eq!(
+        strings(&report, "non_python_changes"),
+        vec!["deploy/values.yaml".to_string()],
+        "pre-push and CI on a merge commit see what it merged: {report}"
+    );
+}
+
+#[test]
+fn scope_branch_ignores_a_merge_commit() {
+    let repo = merged_main_into_a_branch();
+    repo.write("src/mypkg/service.py", &SERVICE.replace("return []", "return [2]"));
+    let report = repo.changed_symbols(&["--scope", "branch"]);
+
+    assert_eq!(report["base"], "main", "the branch scope keeps its chain");
+}
+
 #[test]
 fn an_unborn_head_has_nothing_to_diff_against() {
     let repo = TestRepo::new();

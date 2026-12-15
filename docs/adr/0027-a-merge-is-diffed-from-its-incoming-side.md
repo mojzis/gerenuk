@@ -38,4 +38,5 @@ An incoming side that was never checked (pushed with `--no-verify`, no CI) is
 not checked by the merge either. Only the first `MERGE_HEAD` of an octopus
 merge is the base. Once the merge is committed, `MERGE_HEAD` is gone and the
 merge commit is diffed from `HEAD~1` again, so pre-push and CI runs on a merge
-commit still see the incoming side.
+commit still see the incoming side. The commit made on top of the merge saw it
+too, until [0028](0028-a-commit-on-a-merge-is-diffed-from-the-merge.md).
